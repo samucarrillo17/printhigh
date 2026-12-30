@@ -2,15 +2,9 @@
 
 import { useEffect, useRef, useState } from "react"
 import type { DragEvent } from "react"
-import {
-  DEFAULT_SETTINGS,
-  formatJobTime,
-  getFileKind,
-  MAX_FILE_BYTES,
-  type PendingOrder,
-  type PrintJob,
-  type PrintSettings,
-} from "./print-job"
+import { subirPedido } from "@/app/actions/print"
+import type { Pedido } from "@/server/types/pedidos"
+import { MAX_FILE_BYTES } from "./print-job"
 import { DropZone } from "./drop-zone"
 import { OrderSheet } from "./order-sheet"
 import { SheetFrame } from "./sheet-frame"
@@ -18,13 +12,11 @@ import { SheetFrame } from "./sheet-frame"
 export function InputTray({
   onPrinted,
 }: {
-  onPrinted: (job: PrintJob) => void
+  onPrinted: (pedido: Pedido) => void
 }) {
-  const [order, setOrder] = useState<PendingOrder | null>(null)
-  const [settings, setSettings] = useState<PrintSettings>(DEFAULT_SETTINGS)
-  const [settingsOpen, setSettingsOpen] = useState(false)
+  const [file, setFile] = useState<File | null>(null)
   const [fileError, setFileError] = useState<string | null>(null)
-  const [sendError, setSendError] = useState(false)
+  const [sendError, setSendError] = useState<string | null>(null)
   const [sending, setSending] = useState(false)
   const [dragging, setDragging] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
@@ -32,41 +24,39 @@ export function InputTray({
   const shouldFocusDrop = useRef(false)
 
   useEffect(() => {
-    if (order) {
+    if (file) {
       printButtonRef.current?.focus()
     } else if (shouldFocusDrop.current) {
       shouldFocusDrop.current = false
       inputRef.current?.focus()
     }
-  }, [order])
+  }, [file])
 
   function acceptFile(candidate: File) {
     setFileError(null)
-    setSendError(false)
+    setSendError(null)
 
-    const kind = getFileKind(candidate.name)
-    if (!kind) {
-      setFileError("Ese archivo no se puede imprimir. Usa PDF, DOCX, JPG o PNG.")
+    if (
+      candidate.type !== "application/pdf" &&
+      !candidate.name.toLowerCase().endsWith(".pdf")
+    ) {
+      setFileError("Ese archivo no se puede imprimir. Elige un PDF.")
       return
     }
     if (candidate.size > MAX_FILE_BYTES) {
       setFileError(
-        "El archivo pesa más de 25 MB. Prueba con una versión más ligera."
+        "El PDF pesa más de 25 MB. Prueba con una versión más ligera."
       )
       return
     }
 
-    setSettings(DEFAULT_SETTINGS)
-    setSettingsOpen(false)
-    setOrder({ file: candidate, kind })
+    setFile(candidate)
   }
 
   function clearOrder() {
     shouldFocusDrop.current = true
-    setOrder(null)
-    setSettings(DEFAULT_SETTINGS)
-    setSettingsOpen(false)
-    setSendError(false)
+    setFile(null)
+    setSendError(null)
   }
 
   function handleDragOver(event: DragEvent<HTMLDivElement>) {
@@ -89,35 +79,31 @@ export function InputTray({
   }
 
   async function handlePrint() {
-    if (!order || sending) return
+    if (!file || sending) return
 
     setSending(true)
-    setSendError(false)
-    const { file, kind } = order
-    const jobSettings = { ...settings, pages: settings.pages.trim() }
+    setSendError(null)
 
-    await new Promise((resolve) => setTimeout(resolve, 900))
+    const formData = new FormData()
+    formData.append("archivo", file)
 
-    if (!navigator.onLine) {
+    try {
+      const result = await subirPedido(formData)
+      if (!result.ok) {
+        setSendError(result.message)
+        return
+      }
+
+      onPrinted(result.data)
+      shouldFocusDrop.current = true
+      setFile(null)
+    } catch {
+      setSendError(
+        "No pudimos conectar con el servidor. Revisa tu conexión e inténtalo de nuevo."
+      )
+    } finally {
       setSending(false)
-      setSendError(true)
-      return
     }
-
-    onPrinted({
-      id: crypto.randomUUID(),
-      name: file.name,
-      kind,
-      size: file.size,
-      settings: jobSettings,
-      printedWhen: formatJobTime(new Date()),
-    })
-
-    shouldFocusDrop.current = true
-    setSending(false)
-    setOrder(null)
-    setSettings(DEFAULT_SETTINGS)
-    setSettingsOpen(false)
   }
 
   return (
@@ -135,16 +121,12 @@ export function InputTray({
       </div>
 
       <SheetFrame>
-        {order ? (
+        {file ? (
           <OrderSheet
-            order={order}
-            settings={settings}
-            settingsOpen={settingsOpen}
+            file={file}
             sending={sending}
             sendError={sendError}
             printButtonRef={printButtonRef}
-            onSettingsChange={setSettings}
-            onSettingsOpenChange={setSettingsOpen}
             onChangeFile={clearOrder}
             onPrint={() => void handlePrint()}
           />

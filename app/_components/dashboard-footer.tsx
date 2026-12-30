@@ -13,8 +13,7 @@ export function DashboardFooter() {
         </p>
       </div>
       <p className="text-[13px] leading-relaxed text-muted-foreground">
-        Prototipo: datos de ejemplo e impresión simulada; tu archivo no sale del
-        navegador.
+        El PDF se envía al agente que imprime en la otra ciudad.
       </p>
     </footer>
   )

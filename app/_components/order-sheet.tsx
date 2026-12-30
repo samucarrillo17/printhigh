@@ -1,51 +1,26 @@
 "use client"
 
 import type { RefObject } from "react"
-import {
-  ChevronDownIcon,
-  CircleAlertIcon,
-  PrinterIcon,
-  SlidersHorizontalIcon,
-} from "lucide-react"
+import { CircleAlertIcon, PrinterIcon } from "lucide-react"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
-import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from "@/components/ui/collapsible"
 import { Spinner } from "@/components/ui/spinner"
-import { cn } from "@/lib/utils"
-import {
-  describeSettings,
-  formatBytes,
-  type PendingOrder,
-  type PrintSettings,
-} from "./print-job"
-import { PrintSettingsForm } from "./print-settings"
+import { formatBytes } from "./print-job"
 
 type OrderSheetProps = {
-  order: PendingOrder
-  settings: PrintSettings
-  settingsOpen: boolean
+  file: File
   sending: boolean
-  sendError: boolean
+  sendError: string | null
   printButtonRef: RefObject<HTMLButtonElement | null>
-  onSettingsChange: (settings: PrintSettings) => void
-  onSettingsOpenChange: (open: boolean) => void
   onChangeFile: () => void
   onPrint: () => void
 }
 
 export function OrderSheet({
-  order,
-  settings,
-  settingsOpen,
+  file,
   sending,
   sendError,
   printButtonRef,
-  onSettingsChange,
-  onSettingsOpenChange,
   onChangeFile,
   onPrint,
 }: OrderSheetProps) {
@@ -64,14 +39,14 @@ export function OrderSheet({
             aria-hidden="true"
             className="flex size-11 shrink-0 items-center justify-center rounded-md border border-border bg-background font-mono text-[10px] font-medium tracking-[0.08em]"
           >
-            {order.kind}
+            PDF
           </span>
           <div className="min-w-0">
-            <p className="truncate text-[15px] font-medium" title={order.file.name}>
-              {order.file.name}
+            <p className="truncate text-[15px] font-medium" title={file.name}>
+              {file.name}
             </p>
             <p className="mt-0.5 text-[13px] text-muted-foreground">
-              {order.kind} · {formatBytes(order.file.size)}
+              PDF · {formatBytes(file.size)}
             </p>
           </div>
         </div>
@@ -86,45 +61,16 @@ export function OrderSheet({
         </Button>
       </div>
 
-      <p
-        aria-live="polite"
-        className="border-y border-border py-3 text-[13.5px] leading-relaxed text-muted-foreground"
-      >
-        {describeSettings(settings)}
+      <p className="border-y border-border py-3 text-[13.5px] leading-relaxed text-muted-foreground">
+        Se enviará a la impresora de casa. El pedido quedará como pendiente hasta
+        que el agente lo recoja.
       </p>
-
-      <Collapsible open={settingsOpen} onOpenChange={onSettingsOpenChange}>
-        <CollapsibleTrigger
-          render={
-            <Button type="button" variant="ghost" disabled={sending} className="-ml-3" />
-          }
-        >
-          <SlidersHorizontalIcon data-icon="inline-start" />
-          Ajustes
-          <ChevronDownIcon
-            data-icon="inline-end"
-            className={cn(
-              "transition-transform duration-150",
-              settingsOpen && "rotate-180"
-            )}
-          />
-        </CollapsibleTrigger>
-        <CollapsibleContent className="pt-4">
-          <PrintSettingsForm
-            settings={settings}
-            onChange={onSettingsChange}
-            disabled={sending}
-          />
-        </CollapsibleContent>
-      </Collapsible>
 
       {sendError ? (
         <Alert variant="destructive">
           <CircleAlertIcon />
           <AlertTitle>No pudimos enviar el trabajo</AlertTitle>
-          <AlertDescription>
-            Revisa tu conexión e inténtalo de nuevo.
-          </AlertDescription>
+          <AlertDescription>{sendError}</AlertDescription>
         </Alert>
       ) : null}
 
@@ -141,11 +87,7 @@ export function OrderSheet({
           <PrinterIcon data-icon="inline-start" />
         )}
         <span aria-live="polite">
-          {sending
-            ? "Enviando…"
-            : sendError
-              ? "Reintentar envío"
-              : "Enviar a imprimir"}
+          {sending ? "Subiendo…" : sendError ? "Reintentar" : "Imprimir"}
         </span>
       </Button>
     </form>

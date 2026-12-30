@@ -36,7 +36,7 @@ export function DropZone({
         ref={inputRef}
         id="file-upload"
         type="file"
-        accept=".pdf,.docx,.jpg,.jpeg,.png"
+        accept=".pdf,application/pdf"
         className="peer sr-only"
         onChange={(event) => {
           const candidate = event.target.files?.[0]
@@ -73,7 +73,7 @@ export function DropZone({
         </span>
         <span className="flex flex-col gap-1">
           <span className="text-[17px] font-medium tracking-[-0.01em]">
-            {dragging ? "Suelta el archivo aquí" : "Arrastra tu archivo aquí"}
+            {dragging ? "Suelta el PDF aquí" : "Arrastra tu PDF aquí"}
           </span>
           <span className="text-[13.5px] text-muted-foreground">
             o elige uno desde tu equipo
@@ -86,10 +86,10 @@ export function DropZone({
             "pointer-events-none group-hover:bg-primary/90"
           )}
         >
-          Elegir archivo
+          Elegir PDF
         </span>
         <span className="text-[13px] text-muted-foreground">
-          PDF, DOCX, JPG o PNG · Hasta 25 MB
+          Solo PDF · Hasta 25 MB
         </span>
       </label>
     </div>

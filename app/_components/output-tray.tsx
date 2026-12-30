@@ -1,4 +1,5 @@
-import { InboxIcon } from "lucide-react"
+import { CircleAlertIcon, InboxIcon } from "lucide-react"
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import {
   Empty,
@@ -7,15 +8,35 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "@/components/ui/empty"
-import { cn } from "@/lib/utils"
-import { describeSettings, formatBytes, type PrintJob } from "./print-job"
+import type { EstadoPedido, Pedido } from "@/server/types/pedidos"
+
+const ESTADO_LABELS: Record<EstadoPedido, string> = {
+  pendiente: "Pendiente",
+  enviado: "Enviado",
+  error: "Error",
+}
+
+function formatPedidoTime(value: string) {
+  const date = new Date(value)
+  const today = new Date()
+  const sameDay = date.toDateString() === today.toDateString()
+  const time = date.toLocaleTimeString("es", {
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  })
+  if (sameDay) return `Hoy, ${time}`
+  return date.toLocaleDateString("es", { day: "numeric", month: "short" }) + `, ${time}`
+}
 
 export function OutputTray({
-  jobs,
-  lastPrintedId,
+  pedidos,
+  loaded,
+  error,
 }: {
-  jobs: PrintJob[]
-  lastPrintedId: string | null
+  pedidos: Pedido[]
+  loaded: boolean
+  error: string | null
 }) {
   return (
     <section
@@ -30,17 +51,29 @@ export function OutputTray({
           Salida
         </h2>
         <p className="font-mono text-[9.5px] uppercase tracking-[0.12em] text-muted-foreground">
-          {jobs.length} {jobs.length === 1 ? "trabajo" : "trabajos"}
+          Últimos {pedidos.length} {pedidos.length === 1 ? "pedido" : "pedidos"}
         </p>
       </div>
 
-      {jobs.length === 0 ? (
+      {error ? (
+        <Alert variant="destructive">
+          <CircleAlertIcon />
+          <AlertTitle>No pudimos actualizar los pedidos</AlertTitle>
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
+      ) : null}
+
+      {!loaded ? (
+        <p className="border-y border-border py-8 text-center text-[13.5px] text-muted-foreground">
+          Cargando pedidos…
+        </p>
+      ) : pedidos.length === 0 ? (
         <Empty className="border border-dashed border-border py-12">
           <EmptyHeader>
             <EmptyMedia variant="icon">
               <InboxIcon />
             </EmptyMedia>
-            <EmptyTitle>Aún no hay trabajos</EmptyTitle>
+            <EmptyTitle>Aún no hay pedidos</EmptyTitle>
             <EmptyDescription>
               Aquí aparecerá lo que envíes a imprimir.
             </EmptyDescription>
@@ -48,52 +81,46 @@ export function OutputTray({
         </Empty>
       ) : (
         <ol className="divide-y divide-border border-y border-border">
-          {jobs.map((job) => {
-            const settings = describeSettings(job.settings)
-            return (
-              <li
-                key={job.id}
-                className={cn(
-                  "grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-3 gap-y-2 py-4 sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:items-center sm:gap-x-4",
-                  job.id === lastPrintedId && "bg-card"
-                )}
+          {pedidos.map((pedido) => (
+            <li
+              key={pedido.id}
+              className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-3 gap-y-2 py-4 sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:items-center sm:gap-x-4"
+            >
+              <span
+                aria-hidden="true"
+                className="flex size-9 items-center justify-center rounded-md border border-border bg-background font-mono text-[9px] font-medium tracking-[0.08em] text-muted-foreground"
               >
-                <span
-                  aria-hidden="true"
-                  className="flex size-9 items-center justify-center rounded-md border border-border bg-background font-mono text-[9px] font-medium tracking-[0.08em] text-muted-foreground"
+                PDF
+              </span>
+
+              <div className="min-w-0">
+                <p className="truncate text-[15px] font-medium" title={pedido.nombre}>
+                  {pedido.nombre}
+                </p>
+                <p className="mt-0.5 text-[13px] text-muted-foreground">
+                  {formatPedidoTime(pedido.creado)}
+                </p>
+                {pedido.estado === "error" && pedido.detalle ? (
+                  <p className="mt-1 text-[13px] text-destructive">
+                    {pedido.detalle}
+                  </p>
+                ) : null}
+              </div>
+
+              <div className="col-start-2 sm:col-start-auto">
+                <Badge
+                  variant={pedido.estado === "error" ? "destructive" : "outline"}
                 >
-                  {job.kind}
-                </span>
-
-                <div className="min-w-0">
-                  <p
-                    className="truncate text-[15px] font-medium"
-                    title={job.name}
-                  >
-                    {job.name}
-                  </p>
-                  <p
-                    className="mt-0.5 truncate text-[13px] text-muted-foreground"
-                    title={`${job.kind} · ${formatBytes(job.size)} · ${settings}`}
-                  >
-                    {job.kind} · {formatBytes(job.size)} · {settings}
-                  </p>
-                </div>
-
-                <div className="col-start-2 flex items-center gap-3 sm:col-start-auto sm:flex-col sm:items-end sm:gap-1.5">
-                  <Badge variant="outline">Impreso</Badge>
-                  <span className="text-[13px] text-muted-foreground">
-                    {job.printedWhen}
-                  </span>
-                </div>
-              </li>
-            )
-          })}
+                  {ESTADO_LABELS[pedido.estado]}
+                </Badge>
+              </div>
+            </li>
+          ))}
         </ol>
       )}
 
       <p className="text-[13px] leading-relaxed text-muted-foreground">
-        El historial se guarda solo en este navegador.
+        Se actualiza solo cada 5 segundos.
       </p>
     </section>
   )
