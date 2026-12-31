@@ -1,29 +1,48 @@
 "use client"
 
-import type { RefObject } from "react"
 import { CircleAlertIcon, PrinterIcon } from "lucide-react"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
+import { PageSelection, type PdfState } from "./page-selection"
 import { formatBytes } from "./print-job"
 
 type OrderSheetProps = {
   file: File
+  pdfState: PdfState
+  pageCount: number
+  selectedPages: number[]
   sending: boolean
   sendError: string | null
-  printButtonRef: RefObject<HTMLButtonElement | null>
   onChangeFile: () => void
   onPrint: () => void
+  onLoad: (pageCount: number) => void
+  onPasswordRequired: () => void
+  onReadError: () => void
+  onTogglePage: (page: number) => void
+  onSelectAll: () => void
+  onSelectNone: () => void
 }
 
 export function OrderSheet({
   file,
+  pdfState,
+  pageCount,
+  selectedPages,
   sending,
   sendError,
-  printButtonRef,
   onChangeFile,
   onPrint,
+  onLoad,
+  onPasswordRequired,
+  onReadError,
+  onTogglePage,
+  onSelectAll,
+  onSelectNone,
 }: OrderSheetProps) {
+  const printDisabled =
+    sending || pdfState !== "ready" || selectedPages.length === 0
+
   return (
     <form
       aria-label="Orden de impresión"
@@ -61,6 +80,39 @@ export function OrderSheet({
         </Button>
       </div>
 
+      {pdfState === "password" ? (
+        <Alert variant="destructive">
+          <CircleAlertIcon />
+          <AlertTitle>Este PDF está protegido con contraseña</AlertTitle>
+          <AlertDescription>
+            No podemos leer sus páginas. Quita la contraseña y elige de nuevo el
+            archivo.
+          </AlertDescription>
+        </Alert>
+      ) : pdfState === "unreadable" ? (
+        <Alert variant="destructive">
+          <CircleAlertIcon />
+          <AlertTitle>No pudimos leer este PDF</AlertTitle>
+          <AlertDescription>
+            El archivo está dañado o no es un PDF válido. Prueba con otro
+            archivo.
+          </AlertDescription>
+        </Alert>
+      ) : (
+        <PageSelection
+          file={file}
+          pdfState={pdfState}
+          pageCount={pageCount}
+          selectedPages={selectedPages}
+          onLoad={onLoad}
+          onPasswordRequired={onPasswordRequired}
+          onReadError={onReadError}
+          onTogglePage={onTogglePage}
+          onSelectAll={onSelectAll}
+          onSelectNone={onSelectNone}
+        />
+      )}
+
       <p className="border-y border-border py-3 text-[13.5px] leading-relaxed text-muted-foreground">
         Se enviará a la impresora de casa. El pedido quedará como pendiente hasta
         que el agente lo recoja.
@@ -75,11 +127,10 @@ export function OrderSheet({
       ) : null}
 
       <Button
-        ref={printButtonRef}
         type="submit"
         size="lg"
         className="w-full"
-        disabled={sending}
+        disabled={printDisabled}
       >
         {sending ? (
           <Spinner data-icon="inline-start" />

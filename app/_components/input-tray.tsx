@@ -7,6 +7,7 @@ import type { Pedido } from "@/server/types/pedidos"
 import { MAX_FILE_BYTES } from "./print-job"
 import { DropZone } from "./drop-zone"
 import { OrderSheet } from "./order-sheet"
+import type { PdfState } from "./page-selection"
 import { SheetFrame } from "./sheet-frame"
 
 export function InputTray({
@@ -15,26 +16,32 @@ export function InputTray({
   onPrinted: (pedido: Pedido) => void
 }) {
   const [file, setFile] = useState<File | null>(null)
+  const [pdfState, setPdfState] = useState<PdfState>("loading")
+  const [pageCount, setPageCount] = useState(0)
+  const [selectedPages, setSelectedPages] = useState<number[]>([])
   const [fileError, setFileError] = useState<string | null>(null)
   const [sendError, setSendError] = useState<string | null>(null)
   const [sending, setSending] = useState(false)
   const [dragging, setDragging] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
-  const printButtonRef = useRef<HTMLButtonElement>(null)
   const shouldFocusDrop = useRef(false)
 
   useEffect(() => {
-    if (file) {
-      printButtonRef.current?.focus()
-    } else if (shouldFocusDrop.current) {
+    if (!file && shouldFocusDrop.current) {
       shouldFocusDrop.current = false
       inputRef.current?.focus()
     }
   }, [file])
 
+  function resetOrder() {
+    setPdfState("loading")
+    setPageCount(0)
+    setSelectedPages([])
+    setSendError(null)
+  }
+
   function acceptFile(candidate: File) {
     setFileError(null)
-    setSendError(null)
 
     if (
       candidate.type !== "application/pdf" &&
@@ -50,13 +57,30 @@ export function InputTray({
       return
     }
 
+    resetOrder()
     setFile(candidate)
   }
 
   function clearOrder() {
     shouldFocusDrop.current = true
     setFile(null)
-    setSendError(null)
+    resetOrder()
+  }
+
+  function handleDocumentLoad(totalPages: number) {
+    setPageCount(totalPages)
+    setSelectedPages(
+      Array.from({ length: totalPages }, (_, index) => index + 1)
+    )
+    setPdfState("ready")
+  }
+
+  function handleTogglePage(page: number) {
+    setSelectedPages((current) =>
+      current.includes(page)
+        ? current.filter((value) => value !== page)
+        : [...current, page].sort((a, b) => a - b)
+    )
   }
 
   function handleDragOver(event: DragEvent<HTMLDivElement>) {
@@ -79,15 +103,34 @@ export function InputTray({
   }
 
   async function handlePrint() {
-    if (!file || sending) return
+    if (
+      !file ||
+      sending ||
+      pdfState !== "ready" ||
+      selectedPages.length === 0
+    ) {
+      return
+    }
 
     setSending(true)
     setSendError(null)
 
-    const formData = new FormData()
-    formData.append("archivo", file)
-
     try {
+      const { buildSelectedPdf, isPdfPasswordError } = await import(
+        "./selected-pdf"
+      )
+
+      let uploadFile: File
+      try {
+        uploadFile = await buildSelectedPdf(file, selectedPages)
+      } catch (error) {
+        setPdfState(isPdfPasswordError(error) ? "password" : "unreadable")
+        return
+      }
+
+      const formData = new FormData()
+      formData.append("archivo", uploadFile)
+
       const result = await subirPedido(formData)
       if (!result.ok) {
         setSendError(result.message)
@@ -95,8 +138,7 @@ export function InputTray({
       }
 
       onPrinted(result.data)
-      shouldFocusDrop.current = true
-      setFile(null)
+      clearOrder()
     } catch {
       setSendError(
         "No pudimos conectar con el servidor. Revisa tu conexión e inténtalo de nuevo."
@@ -124,11 +166,23 @@ export function InputTray({
         {file ? (
           <OrderSheet
             file={file}
+            pdfState={pdfState}
+            pageCount={pageCount}
+            selectedPages={selectedPages}
             sending={sending}
             sendError={sendError}
-            printButtonRef={printButtonRef}
             onChangeFile={clearOrder}
             onPrint={() => void handlePrint()}
+            onLoad={handleDocumentLoad}
+            onPasswordRequired={() => setPdfState("password")}
+            onReadError={() => setPdfState("unreadable")}
+            onTogglePage={handleTogglePage}
+            onSelectAll={() =>
+              setSelectedPages(
+                Array.from({ length: pageCount }, (_, index) => index + 1)
+              )
+            }
+            onSelectNone={() => setSelectedPages([])}
           />
         ) : (
           <DropZone
